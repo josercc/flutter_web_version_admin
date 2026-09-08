@@ -18,6 +18,8 @@ import '../modules/device_debug/bindings/device_debug_binding.dart';
 import '../modules/device_debug/views/device_debug_view.dart';
 import '../modules/allow_user_management/bindings/allow_user_management_binding.dart';
 import '../modules/allow_user_management/views/allow_user_management_view.dart';
+import '../modules/ota_license_management/bindings/ota_license_management_binding.dart';
+import '../modules/ota_license_management/views/ota_license_management_view.dart';
 import 'admin_middleware.dart';
 
 part 'app_routes.dart';
@@ -74,6 +76,12 @@ class AppPages {
       name: _Paths.ALLOW_USER_MANAGEMENT,
       page: () => const AllowUserManagementView(),
       binding: AllowUserManagementBinding(),
+      middlewares: _adminOnly,
+    ),
+    GetPage(
+      name: _Paths.OTA_LICENSE_MANAGEMENT,
+      page: () => const OtaLicenseManagementView(),
+      binding: OtaLicenseManagementBinding(),
       middlewares: _adminOnly,
     ),
     GetPage(

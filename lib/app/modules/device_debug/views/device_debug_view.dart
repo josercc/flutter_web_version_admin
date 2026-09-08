@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../commons/json_viewer/ok_json_viewer.dart';
 import '../../../commons/remote_debug/remote_debug_protocol.dart';
 import '../controllers/device_debug_controller.dart';
 
@@ -1307,10 +1308,18 @@ class _HttpDetailPanel extends StatelessWidget {
             child: TabBarView(
               children: [
                 _overviewTab(),
-                _bodyTab(_formatMap(entry.requestHeaders)),
-                _bodyTab(entry.requestBody ?? '(empty)'),
-                _bodyTab(_formatMap(entry.responseHeaders)),
-                _bodyTab(entry.responseBody ?? '(empty)'),
+                _bodyTab(context, _formatMap(entry.requestHeaders)),
+                _bodyTab(
+                  context,
+                  entry.requestBody ?? '(empty)',
+                  jsonViewerTitle: '请求体',
+                ),
+                _bodyTab(context, _formatMap(entry.responseHeaders)),
+                _bodyTab(
+                  context,
+                  entry.responseBody ?? '(empty)',
+                  jsonViewerTitle: '响应体',
+                ),
               ],
             ),
           ),
@@ -1382,17 +1391,64 @@ class _HttpDetailPanel extends StatelessWidget {
     );
   }
 
-  Widget _bodyTab(String content) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: SelectableText(
-        content,
-        style: const TextStyle(
-          fontSize: 12,
-          fontFamily: 'monospace',
-          height: 1.45,
+  Widget _bodyTab(
+    BuildContext context,
+    String content, {
+    String? jsonViewerTitle,
+  }) {
+    final canOpenViewer = jsonViewerTitle != null &&
+        content.trim().isNotEmpty &&
+        content.trim() != '(empty)';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (jsonViewerTitle != null)
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  jsonViewerTitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade700,
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: canOpenViewer
+                      ? () => OkJsonViewer.show(
+                            context,
+                            title: '$jsonViewerTitle · ${entry.method} ${entry.path ?? entry.url}',
+                            content: content,
+                          )
+                      : null,
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('在 JSON Viewer 中打开'),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: SelectableText(
+              content,
+              style: const TextStyle(
+                fontSize: 12,
+                fontFamily: 'monospace',
+                height: 1.45,
+              ),
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 

@@ -937,6 +937,16 @@ class DeviceDebugController extends GetxController {
     statusMessage.value = '已复制';
   }
 
+  String _exportFilePrefix(String kind) {
+    final stamp = _exportStamp();
+    final session = viewingSessionId.value?.trim();
+    if (session != null && session.isNotEmpty) {
+      final safe = RemoteDebugProtocol.sanitizeTopicPart(session);
+      return '${kind}_${safe}_$stamp';
+    }
+    return '${kind}_$stamp';
+  }
+
   Future<void> exportLogs() async {
     final entries = filteredLogs.reversed.toList();
     if (entries.isEmpty) {
@@ -947,9 +957,8 @@ class DeviceDebugController extends GetxController {
     for (final e in entries) {
       buf.writeln(e.exportText);
     }
-    final stamp = _exportStamp();
     final saved = await _saveTextFile(
-      suggestedName: 'debug_logs_$stamp.txt',
+      suggestedName: '${_exportFilePrefix('debug_logs')}.txt',
       contents: buf.toString(),
     );
     if (saved != null) {
@@ -969,9 +978,8 @@ class DeviceDebugController extends GetxController {
       buf.writeln('========== #${i + 1} ==========');
       buf.writeln(entries[i].exportText);
     }
-    final stamp = _exportStamp();
     final saved = await _saveTextFile(
-      suggestedName: 'debug_http_$stamp.txt',
+      suggestedName: '${_exportFilePrefix('debug_http')}.txt',
       contents: buf.toString(),
     );
     if (saved != null) {

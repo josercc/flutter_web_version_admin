@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart';
 import 'package:appwrite/src/enums.dart';
@@ -542,6 +544,145 @@ class AppwriteManager extends GetxService {
       collectionId: _packagerCollectionId,
       documentId: documentId,
       data: {'active': active},
+    );
+  }
+
+  // ========== Meta OTA 热更服务授权 ==========
+
+  static const String _otaLicenseDatabaseId = 'meta_ota_license';
+  static const String _otaLicenseCollectionId = 'licenses';
+  static const int otaLicenseDefaultCheckIntervalSec = 86400;
+  static const String _otaTenantIdPrefix = 'mota_';
+
+  /// 自动生成 Meta OTA 租客 ID（客户端 META_OTA_LICENSE_TENANT_ID）
+  static String generateOtaTenantId() {
+    const chars =
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    final random = Random.secure();
+    final suffix = List.generate(
+      16,
+      (_) => chars[random.nextInt(chars.length)],
+    ).join();
+    return '$_otaTenantIdPrefix$suffix';
+  }
+
+  /// 获取热更服务授权列表
+  Future<DocumentList> getOtaLicenseList({
+    int page = 1,
+    int limit = 20,
+    String? searchKeyword,
+  }) async {
+    final queries = <String>[
+      Query.orderDesc('\$createdAt'),
+      Query.limit(limit),
+      Query.offset((page - 1) * limit),
+    ];
+    if (searchKeyword != null && searchKeyword.trim().isNotEmpty) {
+      final kw = searchKeyword.trim();
+      if (kw.startsWith(_otaTenantIdPrefix)) {
+        queries.add(Query.search('tenant_id', kw));
+      } else {
+        queries.add(Query.search('device_id', kw));
+      }
+    }
+    return await _databases.listDocuments(
+      databaseId: _otaLicenseDatabaseId,
+      collectionId: _otaLicenseCollectionId,
+      queries: queries,
+    );
+  }
+
+  /// 创建热更服务授权（自动生成 tenant_id，用户填写 device_id）
+  Future<Document> createOtaLicense({
+    required String deviceId,
+    required DateTime expiresAt,
+    int checkIntervalSec = otaLicenseDefaultCheckIntervalSec,
+    String? note,
+  }) async {
+    final trimmedDeviceId = deviceId.trim();
+    if (trimmedDeviceId.isEmpty) {
+      throw ArgumentError('deviceId cannot be empty');
+    }
+
+    final data = <String, dynamic>{
+      'tenant_id': generateOtaTenantId(),
+      'device_id': trimmedDeviceId,
+      'expires_at': expiresAt.toUtc().toIso8601String(),
+      'check_interval_sec': checkIntervalSec,
+      'status': 'active',
+    };
+    final trimmedNote = note?.trim();
+    if (trimmedNote != null && trimmedNote.isNotEmpty) {
+      data['note'] = trimmedNote;
+    }
+
+    // tenant_id 有唯一索引，极低概率冲突时重试
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        if (attempt > 0) {
+          data['tenant_id'] = generateOtaTenantId();
+        }
+        return await _databases.createDocument(
+          databaseId: _otaLicenseDatabaseId,
+          collectionId: _otaLicenseCollectionId,
+          documentId: 'unique()',
+          data: data,
+        );
+      } on AppwriteException catch (e) {
+        final duplicate = e.type == 'document_already_exists' ||
+            e.code == 409 ||
+            (e.message?.contains('unique') ?? false);
+        if (!duplicate || attempt == 2) rethrow;
+      }
+    }
+    throw StateError('Failed to create OTA license after retries');
+  }
+
+  /// 更新热更服务授权
+  Future<void> updateOtaLicense({
+    required String documentId,
+    DateTime? expiresAt,
+    int? checkIntervalSec,
+    String? status,
+    String? note,
+    String? deviceId,
+    bool clearDeviceId = false,
+  }) async {
+    final data = <String, dynamic>{};
+    if (expiresAt != null) {
+      data['expires_at'] = expiresAt.toUtc().toIso8601String();
+    }
+    if (checkIntervalSec != null) {
+      data['check_interval_sec'] = checkIntervalSec;
+    }
+    if (status != null) {
+      data['status'] = status;
+    }
+    if (note != null) {
+      data['note'] = note.trim();
+    }
+    if (clearDeviceId) {
+      data['device_id'] = null;
+    } else if (deviceId != null) {
+      final trimmed = deviceId.trim();
+      data['device_id'] = trimmed.isEmpty ? null : trimmed;
+    }
+    if (data.isEmpty) return;
+
+    await _databases.updateDocument(
+      databaseId: _otaLicenseDatabaseId,
+      collectionId: _otaLicenseCollectionId,
+      documentId: documentId,
+      data: data,
+    );
+  }
+
+  /// 删除热更服务授权
+  Future<void> deleteOtaLicense(String documentId) async {
+    await _databases.deleteDocument(
+      databaseId: _otaLicenseDatabaseId,
+      collectionId: _otaLicenseCollectionId,
+      documentId: documentId,
     );
   }
 }

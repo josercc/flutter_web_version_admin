@@ -70,6 +70,13 @@ class HomeView extends StatelessWidget {
       route: Routes.ALLOW_USER_MANAGEMENT,
     ),
     _MenuItem(
+      title: '热更服务授权',
+      subtitle: 'OTA 设备授权',
+      icon: Icons.verified_user,
+      color: Colors.purple,
+      route: Routes.OTA_LICENSE_MANAGEMENT,
+    ),
+    _MenuItem(
       title: '远程调试',
       subtitle: '实时日志请求流',
       icon: Icons.bug_report,
@@ -249,7 +256,7 @@ class HomeView extends StatelessWidget {
             for (final item in visibleItems)
               SizedBox(
                 width: 100,
-                height: 100,
+                height: 108,
                 child: _buildMenuCard(
                   title: item.title,
                   subtitle: item.subtitle,
@@ -280,7 +287,7 @@ class HomeView extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             gradient: LinearGradient(
@@ -296,22 +303,22 @@ class HomeView extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
                   color: color.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Icon(
                   icon,
-                  size: 20,
+                  size: 18,
                   color: color,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 10,
                   fontWeight: FontWeight.bold,
                   color: Colors.grey.shade800,
                 ),
@@ -320,15 +327,20 @@ class HomeView extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 9,
-                  color: Colors.grey.shade600,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 9,
+                      color: Colors.grey.shade600,
+                    ),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
