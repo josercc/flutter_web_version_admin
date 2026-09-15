@@ -4,22 +4,16 @@ import '../modules/home/bindings/home_binding.dart';
 import '../modules/home/views/home_view.dart';
 import '../modules/login/bindings/login_binding.dart';
 import '../modules/login/views/login_view.dart';
-import '../modules/version_management/bindings/version_management_binding.dart';
-import '../modules/version_management/views/version_management_view.dart';
 import '../modules/cache_management/bindings/cache_management_binding.dart';
 import '../modules/cache_management/views/cache_management_view.dart';
 import '../modules/build_management/bindings/build_management_binding.dart';
 import '../modules/build_management/views/build_management_view.dart';
-import '../modules/log_management/bindings/log_management_binding.dart';
-import '../modules/log_management/views/log_management_view.dart';
 import '../modules/packager_management/bindings/packager_management_binding.dart';
 import '../modules/packager_management/views/packager_management_view.dart';
 import '../modules/device_debug/bindings/device_debug_binding.dart';
 import '../modules/device_debug/views/device_debug_view.dart';
 import '../modules/allow_user_management/bindings/allow_user_management_binding.dart';
 import '../modules/allow_user_management/views/allow_user_management_view.dart';
-import '../modules/ota_license_management/bindings/ota_license_management_binding.dart';
-import '../modules/ota_license_management/views/ota_license_management_view.dart';
 import 'admin_middleware.dart';
 
 part 'app_routes.dart';
@@ -43,12 +37,6 @@ class AppPages {
       binding: LoginBinding(),
     ),
     GetPage(
-      name: _Paths.VERSION_MANAGEMENT,
-      page: () => const VersionManagementView(),
-      binding: VersionManagementBinding(),
-      middlewares: _adminOnly,
-    ),
-    GetPage(
       name: _Paths.CACHE_MANAGEMENT,
       page: () => const CacheManagementView(),
       binding: CacheManagementBinding(),
@@ -58,13 +46,6 @@ class AppPages {
       name: _Paths.BUILD_MANAGEMENT,
       page: () => const BuildManagementView(),
       binding: BuildManagementBinding(),
-      middlewares: _adminOnly,
-    ),
-    GetPage(
-      name: _Paths.LOG_MANAGEMENT,
-      page: () => const LogManagementView(),
-      binding: LogManagementBinding(),
-      middlewares: _adminOnly,
     ),
     GetPage(
       name: _Paths.PACKAGER_MANAGEMENT,
@@ -76,12 +57,6 @@ class AppPages {
       name: _Paths.ALLOW_USER_MANAGEMENT,
       page: () => const AllowUserManagementView(),
       binding: AllowUserManagementBinding(),
-      middlewares: _adminOnly,
-    ),
-    GetPage(
-      name: _Paths.OTA_LICENSE_MANAGEMENT,
-      page: () => const OtaLicenseManagementView(),
-      binding: OtaLicenseManagementBinding(),
       middlewares: _adminOnly,
     ),
     GetPage(

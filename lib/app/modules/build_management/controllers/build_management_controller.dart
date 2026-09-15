@@ -28,6 +28,7 @@ class BuildManagementController extends GetxController {
 
   // 分页参数
   final int pageSize = 20;
+  final TextEditingController pageInputController = TextEditingController(text: '1');
 
   // 批量选择状态
   final RxBool isAllSelected = false.obs;
@@ -39,6 +40,53 @@ class BuildManagementController extends GetxController {
     loadFilterOptions();
     loadBuildList();
     loadBranchList();
+  }
+
+  @override
+  void onClose() {
+    pageInputController.dispose();
+    super.onClose();
+  }
+
+  /// 同步页码输入框
+  void _syncPageInput() {
+    final text = currentPage.value.toString();
+    if (pageInputController.text != text) {
+      pageInputController.text = text;
+    }
+  }
+
+  /// 手动跳转到输入的页码
+  void jumpToInputPage() {
+    final pageText = pageInputController.text.trim();
+    if (pageText.isEmpty) return;
+
+    final page = int.tryParse(pageText);
+    if (page == null || page < 1) {
+      Get.snackbar(
+        '提示',
+        '请输入有效的页码（大于0的整数）',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: Colors.orange.shade100,
+        colorText: Colors.orange.shade800,
+      );
+      _syncPageInput();
+      return;
+    }
+
+    if (page > totalPages.value) {
+      Get.snackbar(
+        '提示',
+        '页码超出范围，最大页码为 ${totalPages.value}',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: Colors.orange.shade100,
+        colorText: Colors.orange.shade800,
+      );
+      _syncPageInput();
+      return;
+    }
+
+    goToPage(page);
   }
 
   /// 加载打包信息列表
@@ -69,6 +117,7 @@ class BuildManagementController extends GetxController {
       buildList.value = result.documents;
       totalCount.value = result.total;
       totalPages.value = (result.total / pageSize).ceil();
+      _syncPageInput();
     } catch (e) {
       Get.snackbar(
         '错误',
@@ -261,8 +310,27 @@ class BuildManagementController extends GetxController {
   void goToPage(int page) {
     if (page >= 1 && page <= totalPages.value) {
       currentPage.value = page;
+      _syncPageInput();
       loadBuildList();
     }
+  }
+
+  /// 计算当前可见的页码（最多展示 5 个）
+  List<int> getVisiblePages({int window = 5}) {
+    final total = totalPages.value;
+    final current = currentPage.value;
+    if (total <= window) {
+      return List.generate(total, (i) => i + 1);
+    }
+
+    var start = current - (window ~/ 2);
+    if (start < 1) start = 1;
+    var end = start + window - 1;
+    if (end > total) {
+      end = total;
+      start = end - window + 1;
+    }
+    return List.generate(end - start + 1, (i) => start + i);
   }
 
   /// 上一页
@@ -288,6 +356,7 @@ class BuildManagementController extends GetxController {
     required String unityBranch,
     required String unityCommitId,
     required String unityBuildVersion,
+    bool shorebirdEnabled = false,
   }) async {
     try {
       isLoading.value = true;
@@ -300,6 +369,7 @@ class BuildManagementController extends GetxController {
         unityBranch: unityBranch,
         unityCommitId: unityCommitId,
         unityBuildVersion: unityBuildVersion,
+        shorebirdEnabled: shorebirdEnabled,
       );
 
       Get.snackbar(
@@ -367,6 +437,7 @@ class BuildManagementController extends GetxController {
     String? unityBranch,
     String? unityCommitId,
     String? unityBuildVersion,
+    bool? shorebirdEnabled,
   }) async {
     try {
       isLoading.value = true;
@@ -380,6 +451,7 @@ class BuildManagementController extends GetxController {
         unityBranch: unityBranch,
         unityCommitId: unityCommitId,
         unityBuildVersion: unityBuildVersion,
+        shorebirdEnabled: shorebirdEnabled,
       );
 
       Get.snackbar(

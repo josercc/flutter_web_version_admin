@@ -1,10 +1,7 @@
-import 'dart:math';
-
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart';
 import 'package:appwrite/src/enums.dart';
 import 'package:get/get.dart';
-import 'rate_limit_handler.dart';
 import 'appwrite_client.dart';
 
 class AppwriteManager extends GetxService {
@@ -12,12 +9,6 @@ class AppwriteManager extends GetxService {
   late Account _account;
   late Databases _databases;
   late Storage _storage;
-  RateLimitHandler? _rateLimitHandler;
-
-  /// 设置速率限制处理器
-  void setRateLimitHandler(RateLimitHandler handler) {
-    _rateLimitHandler = handler;
-  }
 
   @override
   void onInit() {
@@ -83,153 +74,6 @@ class AppwriteManager extends GetxService {
       return labels.map((e) => e.toString()).toList();
     }
     return const [];
-  }
-
-  /// 查询当前热更的版本列表
-  Future<DocumentList> getVersionList({
-    int limit = 25,
-    String? offset,
-    Map<String, dynamic>? filters,
-  }) async {
-    List<String> queries = [
-      Query.orderDesc('version'),
-      Query.limit(limit),
-    ];
-
-    // 添加分页偏移
-    if (offset != null && offset.isNotEmpty) {
-      queries.add(Query.cursorAfter(offset));
-    }
-
-    // 添加筛选条件（不包括手机号筛选，因为数组字段不支持搜索）
-    if (filters != null && filters.isNotEmpty) {
-      if (filters.containsKey('routeName') && filters['routeName'].isNotEmpty) {
-        queries.add(Query.search('routeName', filters['routeName']));
-      }
-
-      // 手机号筛选在客户端处理，这里跳过
-
-      if (filters.containsKey('onlineStatus') &&
-          filters['onlineStatus'] != '全部') {
-        bool isOnline = filters['onlineStatus'] == '已上线';
-        queries.add(Query.equal('enable', isOnline));
-      }
-
-      if (filters.containsKey('environment') &&
-          filters['environment'] != '全部') {
-        bool isTestEnv = filters['environment'] == '测试环境';
-        queries.add(Query.equal('is_test_environment', isTestEnv));
-      }
-    }
-
-    return await _databases.listDocuments(
-      databaseId: '67f47b11001a83bd8eb1',
-      collectionId: '68a340c0002682fb25ba',
-      queries: queries,
-    );
-  }
-
-  /// 根据页码查询版本列表
-  Future<DocumentList> getVersionListByPage({
-    required int page,
-    required int limit,
-    Map<String, dynamic>? filters,
-  }) async {
-    List<String> queries = [
-      Query.orderDesc('version'),
-      Query.limit(limit),
-      Query.offset((page - 1) * limit), // 计算偏移量
-    ];
-
-    // 添加筛选条件（不包括手机号筛选，因为数组字段不支持搜索）
-    if (filters != null && filters.isNotEmpty) {
-      if (filters.containsKey('routeName') && filters['routeName'].isNotEmpty) {
-        queries.add(Query.search('routeName', filters['routeName']));
-      }
-
-      // 手机号筛选在客户端处理，这里跳过
-
-      if (filters.containsKey('onlineStatus') &&
-          filters['onlineStatus'] != '全部') {
-        bool isOnline = filters['onlineStatus'] == '已上线';
-        queries.add(Query.equal('enable', isOnline));
-      }
-
-      if (filters.containsKey('environment') &&
-          filters['environment'] != '全部') {
-        bool isTestEnv = filters['environment'] == '测试环境';
-        queries.add(Query.equal('is_test_environment', isTestEnv));
-      }
-    }
-
-    return await _databases.listDocuments(
-      databaseId: '67f47b11001a83bd8eb1',
-      collectionId: '68a340c0002682fb25ba',
-      queries: queries,
-    );
-  }
-
-  /// 更新版本启用状态
-  Future<void> updateVersion({
-    required String documentId,
-    bool? isEnable,
-    List<String>? allowPhones,
-    bool? isStore,
-  }) async {
-    Map data = {};
-    if (isEnable != null) {
-      data['enable'] = isEnable;
-    }
-    if (allowPhones != null) {
-      data['allow_phones'] = allowPhones;
-    }
-    if (isStore != null) {
-      data['is_store'] = isStore;
-    }
-    if (data.isEmpty) {
-      return;
-    }
-    await _databases.updateDocument(
-      databaseId: '67f47b11001a83bd8eb1',
-      collectionId: '68a340c0002682fb25ba',
-      documentId: documentId,
-      data: data,
-    );
-  }
-
-  /// 获取所有版本数据用于客户端筛选（当需要手机号筛选时使用）
-  Future<DocumentList> getAllVersionsForFiltering({
-    Map<String, dynamic>? filters,
-  }) async {
-    List<String> queries = [
-      Query.orderDesc('version'),
-      Query.limit(1000), // 获取大量数据用于客户端筛选
-    ];
-
-    // 添加非手机号的筛选条件
-    if (filters != null && filters.isNotEmpty) {
-      if (filters.containsKey('routeName') && filters['routeName'].isNotEmpty) {
-        queries.add(Query.search('routeName', filters['routeName']));
-      }
-
-      if (filters.containsKey('onlineStatus') &&
-          filters['onlineStatus'] != '全部') {
-        bool isOnline = filters['onlineStatus'] == '已上线';
-        queries.add(Query.equal('enable', isOnline));
-      }
-
-      if (filters.containsKey('environment') &&
-          filters['environment'] != '全部') {
-        bool isTestEnv = filters['environment'] == '测试环境';
-        queries.add(Query.equal('is_test_environment', isTestEnv));
-      }
-    }
-
-    return await _databases.listDocuments(
-      databaseId: '67f47b11001a83bd8eb1',
-      collectionId: '68a340c0002682fb25ba',
-      queries: queries,
-    );
   }
 
   // ========== 打包管理相关方法 ==========
@@ -308,6 +152,7 @@ class AppwriteManager extends GetxService {
     required String unityBranch,
     required String unityCommitId,
     required String unityBuildVersion,
+    bool shorebirdEnabled = false,
   }) async {
     await _databases.createDocument(
       databaseId: '67c566f20023fc5bd074',
@@ -321,6 +166,7 @@ class AppwriteManager extends GetxService {
         'unity_branch': unityBranch,
         'unity_commit_id': unityCommitId,
         'unity_build_version': unityBuildVersion,
+        'shorebird_enabled': shorebirdEnabled,
       },
     );
   }
@@ -335,6 +181,7 @@ class AppwriteManager extends GetxService {
     String? unityBranch,
     String? unityCommitId,
     String? unityBuildVersion,
+    bool? shorebirdEnabled,
   }) async {
     Map<String, dynamic> data = {};
 
@@ -346,6 +193,9 @@ class AppwriteManager extends GetxService {
     if (unityCommitId != null) data['unity_commit_id'] = unityCommitId;
     if (unityBuildVersion != null) {
       data['unity_build_version'] = unityBuildVersion;
+    }
+    if (shorebirdEnabled != null) {
+      data['shorebird_enabled'] = shorebirdEnabled;
     }
 
     if (data.isEmpty) {
@@ -547,142 +397,4 @@ class AppwriteManager extends GetxService {
     );
   }
 
-  // ========== Meta OTA 热更服务授权 ==========
-
-  static const String _otaLicenseDatabaseId = 'meta_ota_license';
-  static const String _otaLicenseCollectionId = 'licenses';
-  static const int otaLicenseDefaultCheckIntervalSec = 86400;
-  static const String _otaTenantIdPrefix = 'mota_';
-
-  /// 自动生成 Meta OTA 租客 ID（客户端 META_OTA_LICENSE_TENANT_ID）
-  static String generateOtaTenantId() {
-    const chars =
-        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final random = Random.secure();
-    final suffix = List.generate(
-      16,
-      (_) => chars[random.nextInt(chars.length)],
-    ).join();
-    return '$_otaTenantIdPrefix$suffix';
-  }
-
-  /// 获取热更服务授权列表
-  Future<DocumentList> getOtaLicenseList({
-    int page = 1,
-    int limit = 20,
-    String? searchKeyword,
-  }) async {
-    final queries = <String>[
-      Query.orderDesc('\$createdAt'),
-      Query.limit(limit),
-      Query.offset((page - 1) * limit),
-    ];
-    if (searchKeyword != null && searchKeyword.trim().isNotEmpty) {
-      final kw = searchKeyword.trim();
-      if (kw.startsWith(_otaTenantIdPrefix)) {
-        queries.add(Query.search('tenant_id', kw));
-      } else {
-        queries.add(Query.search('device_id', kw));
-      }
-    }
-    return await _databases.listDocuments(
-      databaseId: _otaLicenseDatabaseId,
-      collectionId: _otaLicenseCollectionId,
-      queries: queries,
-    );
-  }
-
-  /// 创建热更服务授权（自动生成 tenant_id，用户填写 device_id）
-  Future<Document> createOtaLicense({
-    required String deviceId,
-    required DateTime expiresAt,
-    int checkIntervalSec = otaLicenseDefaultCheckIntervalSec,
-    String? note,
-  }) async {
-    final trimmedDeviceId = deviceId.trim();
-    if (trimmedDeviceId.isEmpty) {
-      throw ArgumentError('deviceId cannot be empty');
-    }
-
-    final data = <String, dynamic>{
-      'tenant_id': generateOtaTenantId(),
-      'device_id': trimmedDeviceId,
-      'expires_at': expiresAt.toUtc().toIso8601String(),
-      'check_interval_sec': checkIntervalSec,
-      'status': 'active',
-    };
-    final trimmedNote = note?.trim();
-    if (trimmedNote != null && trimmedNote.isNotEmpty) {
-      data['note'] = trimmedNote;
-    }
-
-    // tenant_id 有唯一索引，极低概率冲突时重试
-    for (var attempt = 0; attempt < 3; attempt++) {
-      try {
-        if (attempt > 0) {
-          data['tenant_id'] = generateOtaTenantId();
-        }
-        return await _databases.createDocument(
-          databaseId: _otaLicenseDatabaseId,
-          collectionId: _otaLicenseCollectionId,
-          documentId: 'unique()',
-          data: data,
-        );
-      } on AppwriteException catch (e) {
-        final duplicate = e.type == 'document_already_exists' ||
-            e.code == 409 ||
-            (e.message?.contains('unique') ?? false);
-        if (!duplicate || attempt == 2) rethrow;
-      }
-    }
-    throw StateError('Failed to create OTA license after retries');
-  }
-
-  /// 更新热更服务授权
-  Future<void> updateOtaLicense({
-    required String documentId,
-    DateTime? expiresAt,
-    int? checkIntervalSec,
-    String? status,
-    String? note,
-    String? deviceId,
-    bool clearDeviceId = false,
-  }) async {
-    final data = <String, dynamic>{};
-    if (expiresAt != null) {
-      data['expires_at'] = expiresAt.toUtc().toIso8601String();
-    }
-    if (checkIntervalSec != null) {
-      data['check_interval_sec'] = checkIntervalSec;
-    }
-    if (status != null) {
-      data['status'] = status;
-    }
-    if (note != null) {
-      data['note'] = note.trim();
-    }
-    if (clearDeviceId) {
-      data['device_id'] = null;
-    } else if (deviceId != null) {
-      final trimmed = deviceId.trim();
-      data['device_id'] = trimmed.isEmpty ? null : trimmed;
-    }
-    if (data.isEmpty) return;
-
-    await _databases.updateDocument(
-      databaseId: _otaLicenseDatabaseId,
-      collectionId: _otaLicenseCollectionId,
-      documentId: documentId,
-      data: data,
-    );
-  }
-
-  /// 删除热更服务授权
-  Future<void> deleteOtaLicense(String documentId) async {
-    await _databases.deleteDocument(
-      databaseId: _otaLicenseDatabaseId,
-      collectionId: _otaLicenseCollectionId,
-      documentId: documentId,
-    );
-  }
 }

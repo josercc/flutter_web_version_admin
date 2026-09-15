@@ -56,7 +56,6 @@ class AppwriteClient extends ClientIO {
 
       if (limit != null && remaining != null && reset != null) {
         // 只更新当前限速信息，不基于 URL 存储
-        // 限速信息应该通过 RateLimitHandler 基于接口类型来管理
         _rateLimit = AppwriteRateLimit(
           limit: limit,
           remaining: remaining,

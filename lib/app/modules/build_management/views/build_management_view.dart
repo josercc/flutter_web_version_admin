@@ -141,94 +141,41 @@ class BuildManagementView extends StatelessWidget {
               runSpacing: 12,
               children: [
                 // 平台筛选
-                Obx(() => _buildFilterDropdown(
+                Obx(() => _SearchableFilterDropdown(
                       label: '平台',
                       value: controller.selectedPlatform.value,
-                      options: controller.platformOptions,
+                      options: controller.platformOptions.toList(),
                       onChanged: controller.filterByPlatform,
-                      width: 120,
+                      width: 220,
                     )),
                 // 打包名称筛选
-                Obx(() => _buildFilterDropdown(
+                Obx(() => _SearchableFilterDropdown(
                       label: '打包名称',
                       value: controller.selectedBuildName.value,
-                      options: controller.buildNameOptions,
+                      options: controller.buildNameOptions.toList(),
                       onChanged: controller.filterByBuildName,
-                      width: 150,
+                      width: 300,
                     )),
                 // Melos分支筛选
-                Obx(() => _buildFilterDropdown(
+                Obx(() => _SearchableFilterDropdown(
                       label: 'Melos分支',
                       value: controller.selectedMelosBranch.value,
-                      options: controller.melosBranchOptions,
+                      options: controller.melosBranchOptions.toList(),
                       onChanged: controller.filterByMelosBranch,
-                      width: 150,
+                      width: 300,
                     )),
                 // Unity分支筛选
-                Obx(() => _buildFilterDropdown(
+                Obx(() => _SearchableFilterDropdown(
                       label: 'Unity分支',
                       value: controller.selectedUnityBranch.value,
-                      options: controller.unityBranchOptions,
+                      options: controller.unityBranchOptions.toList(),
                       onChanged: controller.filterByUnityBranch,
-                      width: 150,
+                      width: 300,
                     )),
               ],
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildFilterDropdown({
-    required String label,
-    required String value,
-    required RxList<String> options,
-    required Function(String) onChanged,
-    required double width,
-  }) {
-    return SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey.shade600,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: DropdownButton<String>(
-              value: options.contains(value) ? value : options.first,
-              items: options.map((String option) {
-                return DropdownMenuItem<String>(
-                  value: option,
-                  child: Text(
-                    option,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                );
-              }).toList(),
-              onChanged: (String? newValue) {
-                if (newValue != null) {
-                  onChanged(newValue);
-                }
-              },
-              underline: const SizedBox(),
-              isExpanded: true,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -282,15 +229,22 @@ class BuildManagementView extends StatelessWidget {
               const DataColumn(label: Text('平台')),
               const DataColumn(label: Text('打包名称')),
               const DataColumn(label: Text('打包号')),
+              const DataColumn(label: Text('Shorebird')),
               const DataColumn(label: Text('Melos分支')),
               const DataColumn(label: Text('Unity分支')),
               const DataColumn(label: Text('Unity提交ID')),
               const DataColumn(label: Text('Unity版本')),
-              const DataColumn(label: Text('创建时间')),
               const DataColumn(label: Text('操作')),
             ],
             rows: controller.buildList.map((build) {
+              final shorebirdEnabled =
+                  _isShorebirdEnabled(build.data['shorebird_enabled']);
               return DataRow(
+                color: shorebirdEnabled
+                    ? WidgetStateProperty.all(
+                        const Color(0xFFFFF3C4),
+                      )
+                    : null,
                 cells: [
                   // 选择复选框
                   DataCell(
@@ -323,6 +277,52 @@ class BuildManagementView extends StatelessWidget {
                   ),
                   DataCell(Text(build.data['build_name'] ?? '')),
                   DataCell(Text(build.data['build_number'] ?? '')),
+                  DataCell(
+                    shorebirdEnabled
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF9800),
+                              borderRadius: BorderRadius.circular(6),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.orange.withOpacity(0.35),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.bolt,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  '支持热更',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : Text(
+                            '不支持',
+                            style: TextStyle(
+                              color: Colors.grey.shade500,
+                              fontSize: 12,
+                            ),
+                          ),
+                  ),
                   DataCell(Text(build.data['melos_branch'] ?? '')),
                   DataCell(Text(build.data['unity_branch'] ?? '')),
                   DataCell(
@@ -332,12 +332,6 @@ class BuildManagementView extends StatelessWidget {
                     ),
                   ),
                   DataCell(Text(build.data['unity_build_version'] ?? '')),
-                  DataCell(
-                    Text(
-                      _formatDateTime(build.$createdAt),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
                   DataCell(
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -379,8 +373,12 @@ class BuildManagementView extends StatelessWidget {
         return const SizedBox.shrink();
       }
 
+      final currentPage = controller.currentPage.value;
+      final totalPages = controller.totalPages.value;
+      final visiblePages = controller.getVisiblePages();
+
       return Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: [
@@ -393,75 +391,116 @@ class BuildManagementView extends StatelessWidget {
           ],
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
               child: Text(
-                '共 ${controller.totalCount.value} 条记录，第 ${controller.currentPage.value} / ${controller.totalPages.value} 页',
+                '共 ${controller.totalCount.value} 条，第 $currentPage / $totalPages 页',
                 style: TextStyle(
                   color: Colors.grey.shade600,
                   fontSize: 14,
                 ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: controller.currentPage.value > 1
-                      ? controller.previousPage
-                      : null,
-                ),
-                ...List.generate(
-                  controller.totalPages.value,
-                  (index) {
-                    final page = index + 1;
-                    final isCurrentPage = page == controller.currentPage.value;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: InkWell(
-                        onTap: () => controller.goToPage(page),
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: isCurrentPage
-                                ? Colors.blue.shade600
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Center(
-                            child: Text(
-                              '$page',
-                              style: TextStyle(
-                                color: isCurrentPage
-                                    ? Colors.white
-                                    : Colors.grey.shade700,
-                                fontWeight: isCurrentPage
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                              ),
-                            ),
-                          ),
+            IconButton(
+              icon: const Icon(Icons.chevron_left),
+              tooltip: '上一页',
+              onPressed: currentPage > 1 ? controller.previousPage : null,
+            ),
+            ...visiblePages.map((page) {
+              final isCurrentPage = page == currentPage;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: InkWell(
+                  onTap: () => controller.goToPage(page),
+                  borderRadius: BorderRadius.circular(4),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: isCurrentPage
+                          ? Colors.blue.shade600
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Center(
+                      child: Text(
+                        '$page',
+                        style: TextStyle(
+                          color: isCurrentPage
+                              ? Colors.white
+                              : Colors.grey.shade700,
+                          fontWeight: isCurrentPage
+                              ? FontWeight.bold
+                              : FontWeight.normal,
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.chevron_right),
-                  onPressed:
-                      controller.currentPage.value < controller.totalPages.value
-                          ? controller.nextPage
-                          : null,
+              );
+            }),
+            IconButton(
+              icon: const Icon(Icons.chevron_right),
+              tooltip: '下一页',
+              onPressed:
+                  currentPage < totalPages ? controller.nextPage : null,
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 64,
+              height: 32,
+              child: TextField(
+                controller: controller.pageInputController,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: '页码',
+                  hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade400),
+                  border: const OutlineInputBorder(),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                  isDense: true,
                 ),
-              ],
+                onSubmitted: (_) => controller.jumpToInputPage(),
+              ),
+            ),
+            const SizedBox(width: 6),
+            SizedBox(
+              height: 32,
+              child: ElevatedButton(
+                onPressed: controller.jumpToInputPage,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue.shade600,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('跳转', style: TextStyle(fontSize: 13)),
+              ),
             ),
           ],
         ),
       );
     });
+  }
+
+  static const List<String> _platformChoices = [
+    'iOS',
+    'Android',
+    'Web',
+    'ohos',
+  ];
+
+  bool _isShorebirdEnabled(dynamic value) {
+    if (value is bool) return value;
+    if (value is String) {
+      return value.toLowerCase() == 'true' || value == '1';
+    }
+    if (value is num) return value != 0;
+    return false;
   }
 
   Color _getPlatformColor(String? platform) {
@@ -472,18 +511,21 @@ class BuildManagementView extends StatelessWidget {
         return Colors.green;
       case 'Web':
         return Colors.blue;
+      case 'ohos':
+        return Colors.orange;
       default:
         return Colors.grey;
     }
   }
 
-  String _formatDateTime(String dateTime) {
-    try {
-      final date = DateTime.parse(dateTime);
-      return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-    } catch (e) {
-      return dateTime;
+  List<String> _platformDropdownItems({String? current}) {
+    final items = List<String>.from(_platformChoices);
+    if (current != null &&
+        current.isNotEmpty &&
+        !items.contains(current)) {
+      items.add(current);
     }
+    return items;
   }
 
   void _showAddBuildDialog(
@@ -496,154 +538,168 @@ class BuildManagementView extends StatelessWidget {
     final unityBranchController = TextEditingController();
     final unityCommitIdController = TextEditingController();
     final unityBuildVersionController = TextEditingController();
+    var shorebirdEnabled = false;
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('添加打包信息'),
-        content: SizedBox(
-          width: 500,
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    decoration: const InputDecoration(
-                      labelText: '平台',
-                      border: OutlineInputBorder(),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('添加打包信息'),
+          content: SizedBox(
+            width: 500,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      decoration: const InputDecoration(
+                        labelText: '平台',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _platformDropdownItems().map((String platform) {
+                        return DropdownMenuItem<String>(
+                          value: platform,
+                          child: Text(platform),
+                        );
+                      }).toList(),
+                      onChanged: (String? value) {
+                        platformController.text = value ?? '';
+                      },
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请选择平台';
+                        }
+                        return null;
+                      },
                     ),
-                    items: ['iOS', 'Android', 'Web'].map((String platform) {
-                      return DropdownMenuItem<String>(
-                        value: platform,
-                        child: Text(platform),
-                      );
-                    }).toList(),
-                    onChanged: (String? value) {
-                      platformController.text = value ?? '';
-                    },
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请选择平台';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: buildNameController,
-                    decoration: const InputDecoration(
-                      labelText: '打包名称',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: buildNameController,
+                      decoration: const InputDecoration(
+                        labelText: '打包名称',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入打包名称';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入打包名称';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: buildNumberController,
-                    decoration: const InputDecoration(
-                      labelText: '打包号',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: buildNumberController,
+                      decoration: const InputDecoration(
+                        labelText: '打包号',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入打包号';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入打包号';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: melosBranchController,
-                    decoration: const InputDecoration(
-                      labelText: 'Melos分支',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('支持 Shorebird 热更'),
+                      subtitle: const Text('开启后该版本在列表中会高亮显示'),
+                      value: shorebirdEnabled,
+                      onChanged: (value) {
+                        setState(() => shorebirdEnabled = value);
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入Melos分支';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: unityBranchController,
-                    decoration: const InputDecoration(
-                      labelText: 'Unity分支',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: melosBranchController,
+                      decoration: const InputDecoration(
+                        labelText: 'Melos分支',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入Melos分支';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入Unity分支';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: unityCommitIdController,
-                    decoration: const InputDecoration(
-                      labelText: 'Unity提交ID',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: unityBranchController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unity分支',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入Unity分支';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入Unity提交ID';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: unityBuildVersionController,
-                    decoration: const InputDecoration(
-                      labelText: 'Unity版本',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: unityCommitIdController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unity提交ID',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入Unity提交ID';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入Unity版本';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: unityBuildVersionController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unity版本',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入Unity版本';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (formKey.currentState!.validate()) {
-                await controller.addBuildInfo(
-                  platform: platformController.text,
-                  buildName: buildNameController.text,
-                  buildNumber: buildNumberController.text,
-                  melosBranch: melosBranchController.text,
-                  unityBranch: unityBranchController.text,
-                  unityCommitId: unityCommitIdController.text,
-                  unityBuildVersion: unityBuildVersionController.text,
-                );
-                if (context.mounted) {
-                  Navigator.of(context).pop();
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (formKey.currentState!.validate()) {
+                  await controller.addBuildInfo(
+                    platform: platformController.text,
+                    buildName: buildNameController.text,
+                    buildNumber: buildNumberController.text,
+                    melosBranch: melosBranchController.text,
+                    unityBranch: unityBranchController.text,
+                    unityCommitId: unityCommitIdController.text,
+                    unityBuildVersion: unityBuildVersionController.text,
+                    shorebirdEnabled: shorebirdEnabled,
+                  );
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
                 }
-              }
-            },
-            child: const Text('添加'),
-          ),
-        ],
+              },
+              child: const Text('添加'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -665,156 +721,173 @@ class BuildManagementView extends StatelessWidget {
         TextEditingController(text: build.data['unity_commit_id'] ?? '');
     final unityBuildVersionController =
         TextEditingController(text: build.data['unity_build_version'] ?? '');
+    var shorebirdEnabled =
+        _isShorebirdEnabled(build.data['shorebird_enabled']);
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('编辑打包信息'),
-        content: SizedBox(
-          width: 500,
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    value: build.data['platform'],
-                    decoration: const InputDecoration(
-                      labelText: '平台',
-                      border: OutlineInputBorder(),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('编辑打包信息'),
+          content: SizedBox(
+            width: 500,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      value: build.data['platform'],
+                      decoration: const InputDecoration(
+                        labelText: '平台',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _platformDropdownItems(
+                        current: build.data['platform']?.toString(),
+                      ).map((String platform) {
+                        return DropdownMenuItem<String>(
+                          value: platform,
+                          child: Text(platform),
+                        );
+                      }).toList(),
+                      onChanged: (String? value) {
+                        platformController.text = value ?? '';
+                      },
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请选择平台';
+                        }
+                        return null;
+                      },
                     ),
-                    items: ['iOS', 'Android', 'Web'].map((String platform) {
-                      return DropdownMenuItem<String>(
-                        value: platform,
-                        child: Text(platform),
-                      );
-                    }).toList(),
-                    onChanged: (String? value) {
-                      platformController.text = value ?? '';
-                    },
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请选择平台';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: buildNameController,
-                    decoration: const InputDecoration(
-                      labelText: '打包名称',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: buildNameController,
+                      decoration: const InputDecoration(
+                        labelText: '打包名称',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入打包名称';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入打包名称';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: buildNumberController,
-                    decoration: const InputDecoration(
-                      labelText: '打包号',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: buildNumberController,
+                      decoration: const InputDecoration(
+                        labelText: '打包号',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入打包号';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入打包号';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: melosBranchController,
-                    decoration: const InputDecoration(
-                      labelText: 'Melos分支',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('支持 Shorebird 热更'),
+                      subtitle: const Text('开启后该版本在列表中会高亮显示'),
+                      value: shorebirdEnabled,
+                      onChanged: (value) {
+                        setState(() => shorebirdEnabled = value);
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入Melos分支';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: unityBranchController,
-                    decoration: const InputDecoration(
-                      labelText: 'Unity分支',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: melosBranchController,
+                      decoration: const InputDecoration(
+                        labelText: 'Melos分支',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入Melos分支';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入Unity分支';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: unityCommitIdController,
-                    decoration: const InputDecoration(
-                      labelText: 'Unity提交ID',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: unityBranchController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unity分支',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入Unity分支';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入Unity提交ID';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: unityBuildVersionController,
-                    decoration: const InputDecoration(
-                      labelText: 'Unity版本',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: unityCommitIdController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unity提交ID',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入Unity提交ID';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入Unity版本';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: unityBuildVersionController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unity版本',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入Unity版本';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (formKey.currentState!.validate()) {
-                await controller.updateBuildInfo(
-                  documentId: build.$id,
-                  platform: platformController.text,
-                  buildName: buildNameController.text,
-                  buildNumber: buildNumberController.text,
-                  melosBranch: melosBranchController.text,
-                  unityBranch: unityBranchController.text,
-                  unityCommitId: unityCommitIdController.text,
-                  unityBuildVersion: unityBuildVersionController.text,
-                );
-                if (context.mounted) {
-                  Navigator.of(context).pop();
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (formKey.currentState!.validate()) {
+                  await controller.updateBuildInfo(
+                    documentId: build.$id,
+                    platform: platformController.text,
+                    buildName: buildNameController.text,
+                    buildNumber: buildNumberController.text,
+                    melosBranch: melosBranchController.text,
+                    unityBranch: unityBranchController.text,
+                    unityCommitId: unityCommitIdController.text,
+                    unityBuildVersion: unityBuildVersionController.text,
+                    shorebirdEnabled: shorebirdEnabled,
+                  );
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
                 }
-              }
-            },
-            child: const Text('保存'),
-          ),
-        ],
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -843,6 +916,170 @@ class BuildManagementView extends StatelessWidget {
               foregroundColor: Colors.white,
             ),
             child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 下拉 + 输入框一体筛选组件：输入关键字过滤下拉选项
+class _SearchableFilterDropdown extends StatefulWidget {
+  const _SearchableFilterDropdown({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    required this.width,
+  });
+
+  final String label;
+  final String value;
+  final List<String> options;
+  final ValueChanged<String> onChanged;
+  final double width;
+
+  @override
+  State<_SearchableFilterDropdown> createState() =>
+      _SearchableFilterDropdownState();
+}
+
+class _SearchableFilterDropdownState extends State<_SearchableFilterDropdown> {
+  final TextEditingController _searchController = TextEditingController();
+
+  List<String> get _filteredOptions {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return widget.options;
+    return widget.options
+        .where((option) => option.toLowerCase().contains(query))
+        .toList();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _filteredOptions;
+    final dropdownValue =
+        filtered.contains(widget.value) ? widget.value : null;
+
+    return SizedBox(
+      width: widget.width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.label,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade600,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Container(
+            height: 40,
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.grey),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: dropdownValue,
+                        hint: Text(
+                          widget.value,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        isExpanded: true,
+                        icon: const Icon(Icons.arrow_drop_down, size: 20),
+                        items: filtered
+                            .map(
+                              (option) => DropdownMenuItem<String>(
+                                value: option,
+                                child: Text(
+                                  option,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: filtered.isEmpty
+                            ? null
+                            : (newValue) {
+                                if (newValue != null) {
+                                  widget.onChanged(newValue);
+                                }
+                              },
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 24,
+                  color: Colors.grey.shade400,
+                ),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: _searchController,
+                    style: const TextStyle(fontSize: 13),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: '输入筛选',
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade500,
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search,
+                        size: 16,
+                        color: Colors.grey.shade600,
+                      ),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 14),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {});
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 10,
+                      ),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

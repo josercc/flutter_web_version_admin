@@ -32,10 +32,11 @@ class AuthSession extends GetxService {
     isAdmin.value = false;
   }
 
-  /// admin 全开；非 admin 仅允许首页 / 远程调试 / 登录。
+  /// admin 全开；非 admin 仅允许首页 / 打包管理 / 远程调试 / 登录。
   bool canAccess(String route) {
     if (isAdmin.value) return true;
     return route == '/home' ||
+        route == '/build-management' ||
         route == '/device-debug' ||
         route == '/login';
   }

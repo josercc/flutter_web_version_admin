@@ -28,13 +28,6 @@ class HomeView extends StatelessWidget {
 
   static const _menuItems = <_MenuItem>[
     _MenuItem(
-      title: '版本管理',
-      subtitle: '管理热更新版本',
-      icon: Icons.settings,
-      color: Colors.blue,
-      route: Routes.VERSION_MANAGEMENT,
-    ),
-    _MenuItem(
       title: '缓存管理',
       subtitle: '管理缓存文件',
       icon: Icons.storage,
@@ -43,10 +36,11 @@ class HomeView extends StatelessWidget {
     ),
     _MenuItem(
       title: '打包管理',
-      subtitle: '管理打包信息',
+      subtitle: '查看打包版本信息',
       icon: Icons.build,
       color: Colors.teal,
       route: Routes.BUILD_MANAGEMENT,
+      adminOnly: false,
     ),
     _MenuItem(
       title: '打包机管理',
@@ -56,25 +50,11 @@ class HomeView extends StatelessWidget {
       route: Routes.PACKAGER_MANAGEMENT,
     ),
     _MenuItem(
-      title: '日志管理',
-      subtitle: '查询应用日志',
-      icon: Icons.assignment,
-      color: Colors.red,
-      route: Routes.LOG_MANAGEMENT,
-    ),
-    _MenuItem(
       title: '允许用户',
       subtitle: '管理用户白名单',
       icon: Icons.person_add_alt_1,
       color: Colors.orange,
       route: Routes.ALLOW_USER_MANAGEMENT,
-    ),
-    _MenuItem(
-      title: '热更服务授权',
-      subtitle: 'OTA 设备授权',
-      icon: Icons.verified_user,
-      color: Colors.purple,
-      route: Routes.OTA_LICENSE_MANAGEMENT,
     ),
     _MenuItem(
       title: '远程调试',
@@ -92,7 +72,7 @@ class HomeView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Flutter热更版本管理'),
+        title: const Text('Flutter 管理后台'),
         centerTitle: true,
         backgroundColor: Colors.blue.shade600,
         foregroundColor: Colors.white,
@@ -160,10 +140,6 @@ class HomeView extends StatelessWidget {
                   _buildWelcomeSection(),
                   const SizedBox(height: 20),
                   _buildMenuSection(isAdmin: isAdmin),
-                  if (isAdmin) ...[
-                    const SizedBox(height: 20),
-                    _buildStatsSection(),
-                  ],
                   const SizedBox(height: 20),
                 ],
               );
@@ -209,7 +185,7 @@ class HomeView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '欢迎使用版本管理系统',
+                  '欢迎使用管理后台',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -218,7 +194,7 @@ class HomeView extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '管理您的Flutter应用热更新版本',
+                  '管理缓存、打包与远程调试等功能',
                   style: TextStyle(
                     fontSize: 13,
                     color: Colors.grey.shade600,
@@ -349,113 +325,4 @@ class HomeView extends StatelessWidget {
     );
   }
 
-  Widget _buildStatsSection() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.1),
-            spreadRadius: 1,
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.analytics,
-                color: Colors.blue.shade600,
-                size: 18,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '系统统计',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey.shade800,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _buildStatItem(
-                  label: '总版本数',
-                  value: '12',
-                  icon: Icons.layers,
-                  color: Colors.blue,
-                ),
-              ),
-              Expanded(
-                child: _buildStatItem(
-                  label: '活跃版本',
-                  value: '8',
-                  icon: Icons.check_circle,
-                  color: Colors.green,
-                ),
-              ),
-              Expanded(
-                child: _buildStatItem(
-                  label: '测试用户',
-                  value: '156',
-                  icon: Icons.people,
-                  color: Colors.orange,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatItem({
-    required String label,
-    required String value,
-    required IconData icon,
-    required Color color,
-  }) {
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Icon(
-            icon,
-            size: 16,
-            color: color,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: Colors.grey.shade800,
-          ),
-        ),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            color: Colors.grey.shade600,
-          ),
-        ),
-      ],
-    );
-  }
 }
