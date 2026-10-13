@@ -233,12 +233,14 @@ class RemoteDebugEnvelope {
         type: type,
         deviceId: json['d']?.toString() ?? json['deviceId']?.toString() ?? '',
         userId: json['u']?.toString() ?? json['userId']?.toString(),
+        launchId: json['l']?.toString() ?? json['launchId']?.toString(),
         env: json['e']?.toString() ?? json['env']?.toString(),
         ts: (json['ts'] as num?)?.toInt() ??
             DateTime.now().millisecondsSinceEpoch,
         action: json['a']?.toString() ?? json['action']?.toString(),
         reportingEnabled: reporting,
         sessionId: json['id']?.toString() ?? json['sessionId']?.toString(),
+        deviceInfo: _parseStringMap(json['deviceInfo'] ?? json['i']),
       );
     }
 
@@ -734,6 +736,30 @@ class DevicePresence {
 
   String get streamTopic =>
       RemoteDebugProtocol.streamTopic(userId: userId, deviceId: deviceId);
+
+  /// Stable identity used to collapse zombie rows after App restart.
+  /// Prefers hardware / install ids; falls back to [deviceId].
+  String get uniqueIdentity {
+    const keys = [
+      'uniqueId',
+      'unique_id',
+      'uniqueID',
+      'identifierForVendor',
+      'androidId',
+      'android_id',
+    ];
+    for (final key in keys) {
+      final v = deviceInfo[key]?.trim();
+      if (v != null && v.isNotEmpty) return v;
+    }
+    final genericId = deviceInfo['id']?.trim();
+    if (genericId != null &&
+        genericId.length >= 32 &&
+        genericId.contains('-')) {
+      return genericId;
+    }
+    return deviceId;
+  }
 
   bool get isLoggedIn {
     final uid = userId?.trim();

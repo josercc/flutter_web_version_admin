@@ -72,11 +72,14 @@ class DeviceDebugController extends GetxController {
   NtfyDebugClient? _streamClient;
   Timer? _presenceSweep;
   Timer? _keepaliveWatch;
+  Timer? _sessionsWait;
   DateTime? _lastNtfyEventAt;
   int _reconnectAttempt = 0;
+  int _linkEpoch = 0;
   bool _disposed = false;
 
-  /// After Admin「打开调试」, ignore heartbeat `r`=false briefly until App applies on.
+  /// After Admin「打开调试」, ignore stale cached `r`=false until App applies on.
+  final Map<String, DateTime> _reportingOpenAt = {};
   final Map<String, DateTime> _reportingOpenGraceUntil = {};
 
   /// Online devices in first-seen order (stable).
@@ -86,9 +89,13 @@ class DeviceDebugController extends GetxController {
     final model = listFilterModel.value.trim().toLowerCase();
     final env = listFilterEnv.value;
     final out = <DevicePresence>[];
+    final seenIds = <String>{};
+    final seenUnique = <String>{};
     for (final id in onlineOrder) {
+      if (!seenIds.add(id)) continue;
       final d = devices[id];
       if (d == null || !d.online) continue;
+      if (!seenUnique.add(d.uniqueIdentity)) continue;
       if (env != 'all' && (d.env ?? '') != env) continue;
       if (uid.isNotEmpty) {
         final u = (d.userId ?? '').toLowerCase();
@@ -158,6 +165,7 @@ class DeviceDebugController extends GetxController {
     _disposed = true;
     _presenceSweep?.cancel();
     _keepaliveWatch?.cancel();
+    _sessionsWait?.cancel();
     _controlClient?.close();
     _controlClient = null;
     _streamClient?.close();
@@ -209,6 +217,7 @@ class DeviceDebugController extends GetxController {
 
   Future<void> connect() async {
     if (_disposed) return;
+    final epoch = ++_linkEpoch;
     _intentionalDisconnect = true;
     linkState.value = _reconnectAttempt == 0
         ? NtfyLinkState.connecting
@@ -229,12 +238,17 @@ class DeviceDebugController extends GetxController {
     );
     _intentionalDisconnect = false;
 
+    void onBroken(String reason) {
+      if (epoch != _linkEpoch) return;
+      _onStreamBroken(reason);
+    }
+
     try {
       await _controlClient!.subscribe(
         topic: RemoteDebugProtocol.presenceTopic,
         onMessage: _onNtfyEvent,
-        onError: (e) => _onStreamBroken('presence error: $e'),
-        onDone: () => _onStreamBroken('presence done'),
+        onError: (e) => onBroken('presence error: $e'),
+        onDone: () => onBroken('presence done'),
       );
 
       final topic = currentStreamTopic.value;
@@ -242,8 +256,8 @@ class DeviceDebugController extends GetxController {
         await _streamClient!.subscribe(
           topic: topic,
           onMessage: _onNtfyEvent,
-          onError: (e) => _onStreamBroken('stream error: $e'),
-          onDone: () => _onStreamBroken('stream done'),
+          onError: (e) => onBroken('stream error: $e'),
+          onDone: () => onBroken('stream done'),
         );
       }
 
@@ -289,12 +303,13 @@ class DeviceDebugController extends GetxController {
   void _scheduleReconnect() {
     if (_disposed) return;
     _reconnectAttempt++;
+    final epoch = _linkEpoch;
     final delay = Duration(
       seconds: (_reconnectAttempt.clamp(1, 5) * 2),
     );
     linkState.value = NtfyLinkState.reconnecting;
     Future.delayed(delay, () {
-      if (!_disposed) connect();
+      if (!_disposed && epoch == _linkEpoch) connect();
     });
   }
 
@@ -313,17 +328,52 @@ class DeviceDebugController extends GetxController {
     }
   }
 
-  void _removeDevice(String id) {
+  void _removeDevice(String id, {String? retargetTo}) {
     devices.remove(id);
-    onlineOrder.remove(id);
+    onlineOrder.removeWhere((e) => e == id);
+    _reportingOpenAt.remove(id);
+    _reportingOpenGraceUntil.remove(id);
     if (selectedDeviceId.value == id) {
-      selectedDeviceId.value = null;
+      selectedDeviceId.value = retargetTo;
     }
     if (followDeviceId.value == id) {
-      followDeviceId.value = null;
+      followDeviceId.value = retargetTo;
     }
     devices.refresh();
     onlineOrder.refresh();
+  }
+
+  bool _isSamePhysicalDevice(DevicePresence a, DevicePresence b) {
+    if (a.deviceId == b.deviceId) return true;
+    final au = a.uniqueIdentity;
+    final bu = b.uniqueIdentity;
+    if (au == bu) return true;
+    if (au != a.deviceId && au == b.deviceId) return true;
+    if (bu != b.deviceId && bu == a.deviceId) return true;
+    return false;
+  }
+
+  void _evictDuplicateIdentities(DevicePresence incoming) {
+    final stale = <String>[];
+    devices.forEach((id, d) {
+      if (id == incoming.deviceId) return;
+      if (_isSamePhysicalDevice(d, incoming)) stale.add(id);
+    });
+    if (stale.isEmpty) return;
+    localSessions.clear();
+    viewingSessionId.value = null;
+    for (final id in stale) {
+      final oldTopic = devices[id]?.streamTopic;
+      _removeDevice(id, retargetTo: incoming.deviceId);
+      if (oldTopic != null &&
+          oldTopic == currentStreamTopic.value &&
+          oldTopic != incoming.streamTopic) {
+        unawaited(_streamClient?.unsubscribe(oldTopic) ?? Future.value());
+        if (currentStreamTopic.value == oldTopic) {
+          currentStreamTopic.value = null;
+        }
+      }
+    }
   }
 
   void _onNtfyEvent(Map<String, dynamic> raw) {
@@ -378,6 +428,7 @@ class DeviceDebugController extends GetxController {
         _handleSessionsList(envelope);
         break;
       case RemoteDebugEnvelopeType.sessionError:
+        _sessionsWait?.cancel();
         localSessionsLoading.value = false;
         localSessionFetchingId.value = null;
         statusMessage.value =
@@ -390,7 +441,8 @@ class DeviceDebugController extends GetxController {
             sessionId: envelope.sessionId,
             deviceId: envelope.deviceId,
           ));
-        } else {
+          } else {
+          _sessionsWait?.cancel();
           statusMessage.value = '收到 session_zip 但无附件';
           localSessionFetchingId.value = null;
         }
@@ -399,6 +451,7 @@ class DeviceDebugController extends GetxController {
   }
 
   void _handleSessionsList(RemoteDebugEnvelope envelope) {
+    _sessionsWait?.cancel();
     localSessionsLoading.value = false;
     final rows = <LocalSessionInfo>[];
     for (final item in envelope.sessionItems.isNotEmpty
@@ -409,6 +462,21 @@ class DeviceDebugController extends GetxController {
     }
     localSessions.assignAll(rows);
     statusMessage.value = '本地会话 ${rows.length} 条';
+  }
+
+  void _armSessionsWait({required String label}) {
+    _sessionsWait?.cancel();
+    _sessionsWait = Timer(const Duration(seconds: 15), () {
+      if (_disposed) return;
+      if (localSessionsLoading.value) {
+        localSessionsLoading.value = false;
+        statusMessage.value = '$label超时，请再点一次刷新';
+      }
+      if (localSessionFetchingId.value != null) {
+        localSessionFetchingId.value = null;
+        statusMessage.value = '$label超时，请再点一次拉取';
+      }
+    });
   }
 
   Future<void> refreshLocalSessions() async {
@@ -423,6 +491,7 @@ class DeviceDebugController extends GetxController {
     }
     try {
       localSessionsLoading.value = true;
+      _armSessionsWait(label: '拉取会话列表');
       await _subscribeStream(d.streamTopic);
       await _publishCommand(
         d.deviceId,
@@ -430,6 +499,7 @@ class DeviceDebugController extends GetxController {
       );
       statusMessage.value = '已请求本地会话列表';
     } catch (e) {
+      _sessionsWait?.cancel();
       localSessionsLoading.value = false;
       statusMessage.value = '请求会话列表失败: $e';
     }
@@ -449,6 +519,7 @@ class DeviceDebugController extends GetxController {
     if (id.isEmpty) return;
     try {
       localSessionFetchingId.value = id;
+      _armSessionsWait(label: '拉取会话');
       await _subscribeStream(d.streamTopic);
       await _publishCommand(
         d.deviceId,
@@ -457,6 +528,7 @@ class DeviceDebugController extends GetxController {
       );
       statusMessage.value = '已请求拉取会话 $id';
     } catch (e) {
+      _sessionsWait?.cancel();
       localSessionFetchingId.value = null;
       statusMessage.value = '拉取会话失败: $e';
     }
@@ -486,6 +558,7 @@ class DeviceDebugController extends GetxController {
     } catch (e) {
       statusMessage.value = '导入会话失败: $e';
     } finally {
+      _sessionsWait?.cancel();
       localSessionFetchingId.value = null;
     }
   }
@@ -577,6 +650,33 @@ class DeviceDebugController extends GetxController {
     viewingSessionId.value = null;
   }
 
+  bool _applyReportingFlag({
+    required String id,
+    required bool reporting,
+    required int envelopeTs,
+  }) {
+    if (reporting) {
+      _reportingOpenAt.remove(id);
+      _reportingOpenGraceUntil.remove(id);
+      return true;
+    }
+    final graceUntil = _reportingOpenGraceUntil[id];
+    final openedAt = _reportingOpenAt[id];
+    final now = DateTime.now();
+    final inGrace = graceUntil != null && now.isBefore(graceUntil);
+    if (!inGrace) return false;
+    // Ignore cached r=false from *before* we sent on; a newer heartbeat
+    // means the App process actually has reporting off (e.g. restarted).
+    if (envelopeTs <= 0 || openedAt == null) return true;
+    final msgAt = DateTime.fromMillisecondsSinceEpoch(envelopeTs);
+    if (msgAt.isAfter(openedAt)) {
+      _reportingOpenAt.remove(id);
+      _reportingOpenGraceUntil.remove(id);
+      return false;
+    }
+    return true;
+  }
+
   void _handlePresence(RemoteDebugEnvelope envelope, {required bool offline}) {
     final id = envelope.deviceId;
     if (id.isEmpty) return;
@@ -604,10 +704,23 @@ class DeviceDebugController extends GetxController {
             ? Map<String, String>.from(envelope.deviceInfo)
             : null,
       );
+      _evictDuplicateIdentities(presence);
       devices[id] = presence;
-      onlineOrder.add(id);
+      if (!onlineOrder.contains(id)) {
+        onlineOrder.add(id);
+      }
     } else {
-      // Same deviceId: update in place — do not reorder.
+      final launchChanged = envelope.launchId != null &&
+          existing.launchId != null &&
+          envelope.launchId != existing.launchId;
+      if (launchChanged) {
+        // New App process with the same deviceId: drop the zombie debug row.
+        _reportingOpenAt.remove(id);
+        _reportingOpenGraceUntil.remove(id);
+        existing.reportingEnabled = envelope.reportingEnabled ?? false;
+        localSessions.clear();
+        viewingSessionId.value = null;
+      }
       if (envelope.userId != null) {
         existing.userId = envelope.userId;
       }
@@ -625,21 +738,18 @@ class DeviceDebugController extends GetxController {
       }
       existing.lastSeen = now;
       existing.online = true;
-      if (envelope.reportingEnabled != null) {
-        final graceUntil = _reportingOpenGraceUntil[id];
-        final inGrace =
-            graceUntil != null && now.isBefore(graceUntil);
-        if (envelope.reportingEnabled == true) {
-          existing.reportingEnabled = true;
-          _reportingOpenGraceUntil.remove(id);
-        } else if (!inGrace) {
-          existing.reportingEnabled = false;
-        }
+      if (envelope.reportingEnabled != null && !launchChanged) {
+        existing.reportingEnabled = _applyReportingFlag(
+          id: id,
+          reporting: envelope.reportingEnabled!,
+          envelopeTs: envelope.ts,
+        );
       }
       if (envelope.deviceInfo.isNotEmpty) {
         existing.deviceInfo = Map<String, String>.from(envelope.deviceInfo);
       }
       devices[id] = existing;
+      _evictDuplicateIdentities(existing);
     }
     devices.refresh();
     onlineOrder.refresh();
@@ -686,8 +796,10 @@ class DeviceDebugController extends GetxController {
         presence.deviceId,
         RemoteDebugProtocol.commandActionDebugOn,
       );
+      final now = DateTime.now();
+      _reportingOpenAt[presence.deviceId] = now;
       _reportingOpenGraceUntil[presence.deviceId] =
-          DateTime.now().add(const Duration(seconds: 8));
+          now.add(const Duration(seconds: 8));
       presence.reportingEnabled = true;
       devices[presence.deviceId] = presence;
       devices.refresh();
@@ -704,6 +816,7 @@ class DeviceDebugController extends GetxController {
         presence.deviceId,
         RemoteDebugProtocol.commandActionDebugOff,
       );
+      _reportingOpenAt.remove(presence.deviceId);
       _reportingOpenGraceUntil.remove(presence.deviceId);
       presence.reportingEnabled = false;
       devices[presence.deviceId] = presence;
@@ -748,6 +861,11 @@ class DeviceDebugController extends GetxController {
     final client = _streamClient;
     if (client == null) return;
 
+    if (currentStreamTopic.value == topic && client.isSubscribed(topic)) {
+      return;
+    }
+
+    final epoch = _linkEpoch;
     final old = currentStreamTopic.value;
     if (old != null &&
         old != topic &&
@@ -760,8 +878,14 @@ class DeviceDebugController extends GetxController {
       await client.subscribe(
         topic: topic,
         onMessage: _onNtfyEvent,
-        onError: (e) => _onStreamBroken('stream error: $e'),
-        onDone: () => _onStreamBroken('stream done'),
+        onError: (e) {
+          if (epoch != _linkEpoch) return;
+          _onStreamBroken('stream error: $e');
+        },
+        onDone: () {
+          if (epoch != _linkEpoch) return;
+          _onStreamBroken('stream done');
+        },
       );
       statusMessage.value = '订阅 $topic';
     } catch (e) {

@@ -65,6 +65,8 @@ class NtfyDebugClient {
     }
   }
 
+  bool isSubscribed(String topic) => _subs.containsKey(topic);
+
   Future<void> subscribe({
     required String topic,
     required NtfyJsonHandler onMessage,
@@ -88,9 +90,11 @@ class NtfyDebugClient {
       throw StateError('ntfy subscribe failed ${streamed.statusCode}: $body');
     }
 
+    final active = _ActiveSub();
     var buffer = '';
-    final sub = streamed.stream.transform(utf8.decoder).listen(
+    active.subscription = streamed.stream.transform(utf8.decoder).listen(
       (chunk) {
+        if (active.silenced) return;
         buffer += chunk;
         var idx = buffer.indexOf('\n');
         while (idx >= 0) {
@@ -111,17 +115,26 @@ class NtfyDebugClient {
           idx = buffer.indexOf('\n');
         }
       },
-      onError: (e) => onError?.call(e),
-      onDone: () => onDone?.call(),
+      onError: (e) {
+        if (active.silenced) return;
+        onError?.call(e);
+      },
+      onDone: () {
+        if (active.silenced) return;
+        _subs.remove(topic);
+        onDone?.call();
+      },
       cancelOnError: true,
     );
 
-    _subs[topic] = _ActiveSub(subscription: sub, response: streamed);
+    _subs[topic] = active;
   }
 
   Future<void> unsubscribe(String topic) async {
     final existing = _subs.remove(topic);
-    await existing?.subscription.cancel();
+    if (existing == null) return;
+    existing.silenced = true;
+    await existing.subscription?.cancel();
   }
 
   Future<void> unsubscribeAll() async {
@@ -132,13 +145,19 @@ class NtfyDebugClient {
   }
 
   void close() {
-    unawaited(unsubscribeAll());
+    for (final sub in _subs.values) {
+      sub.silenced = true;
+    }
+    final pending = _subs.values.toList();
+    _subs.clear();
+    for (final sub in pending) {
+      unawaited(sub.subscription?.cancel() ?? Future.value());
+    }
     _http.close();
   }
 }
 
 class _ActiveSub {
-  _ActiveSub({required this.subscription, required this.response});
-  final StreamSubscription subscription;
-  final http.StreamedResponse response;
+  StreamSubscription? subscription;
+  bool silenced = false;
 }
