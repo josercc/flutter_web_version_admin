@@ -337,6 +337,15 @@ class BuildManagementView extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
+                          icon: const Icon(Icons.account_tree, size: 18),
+                          onPressed: () => _showRepoNodesDialog(
+                            Get.context!,
+                            controller,
+                            build,
+                          ),
+                          tooltip: '查看仓库节点',
+                        ),
+                        IconButton(
                           icon: const Icon(Icons.edit, size: 18),
                           onPressed: () => _showEditBuildDialog(
                             Get.context!,
@@ -918,6 +927,195 @@ class BuildManagementView extends StatelessWidget {
             child: const Text('删除'),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showRepoNodesDialog(
+    BuildContext context,
+    BuildManagementController controller,
+    dynamic build,
+  ) async {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+
+    final branches = await controller.loadBranchesForBuild(build.$id);
+
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+
+    if (branches == null) return;
+
+    final buildName = (build.data['build_name'] ?? '').toString();
+    final buildNumber = (build.data['build_number'] ?? '').toString();
+    final titleSuffix = [
+      if (buildName.isNotEmpty) buildName,
+      if (buildNumber.isNotEmpty) '#$buildNumber',
+    ].join(' ');
+
+    await showDialog(
+      context: context,
+      builder: (context) {
+        final size = MediaQuery.of(context).size;
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: SizedBox(
+            width: size.width * 0.92,
+            height: size.height * 0.85,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          titleSuffix.isEmpty
+                              ? '仓库节点'
+                              : '仓库节点 · $titleSuffix',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      Text(
+                        '共 ${branches.length} 个',
+                        style: TextStyle(
+                          color: Colors.grey.shade600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: '关闭',
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: branches.isEmpty
+                        ? Center(
+                            child: Text(
+                              '暂无仓库节点',
+                              style: TextStyle(color: Colors.grey.shade600),
+                            ),
+                          )
+                        : _RepoNodesTable(branches: branches),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('关闭'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 仓库节点表格：外层横滚、内层纵滚，避免列宽被弹窗裁切
+class _RepoNodesTable extends StatefulWidget {
+  const _RepoNodesTable({required this.branches});
+
+  final List branches;
+
+  @override
+  State<_RepoNodesTable> createState() => _RepoNodesTableState();
+}
+
+class _RepoNodesTableState extends State<_RepoNodesTable> {
+  final ScrollController _horizontalController = ScrollController();
+  final ScrollController _verticalController = ScrollController();
+
+  @override
+  void dispose() {
+    _horizontalController.dispose();
+    _verticalController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Scrollbar(
+          controller: _horizontalController,
+          thumbVisibility: true,
+          notificationPredicate: (notification) =>
+              notification.metrics.axis == Axis.horizontal,
+          child: SingleChildScrollView(
+            controller: _horizontalController,
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Scrollbar(
+                controller: _verticalController,
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  controller: _verticalController,
+                  child: DataTable(
+                    headingRowHeight: 44,
+                    dataRowMinHeight: 40,
+                    dataRowMaxHeight: 72,
+                    columnSpacing: 28,
+                    columns: const [
+                      DataColumn(label: Text('仓库路径')),
+                      DataColumn(label: Text('分支')),
+                      DataColumn(label: Text('Commit')),
+                    ],
+                    rows: widget.branches.map<DataRow>((doc) {
+                      final data = doc.data as Map<String, dynamic>;
+                      return DataRow(
+                        cells: [
+                          DataCell(
+                            _RepoNodeCell((data['path'] ?? '').toString()),
+                          ),
+                          DataCell(
+                            _RepoNodeCell((data['branch'] ?? '').toString()),
+                          ),
+                          DataCell(
+                            _RepoNodeCell(
+                              (data['commit_id'] ?? '').toString(),
+                              monospace: true,
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 仓库节点单元格：完整展示且可选中复制
+class _RepoNodeCell extends StatelessWidget {
+  const _RepoNodeCell(this.text, {this.monospace = false});
+
+  final String text;
+  final bool monospace;
+
+  @override
+  Widget build(BuildContext context) {
+    return SelectableText(
+      text,
+      style: TextStyle(
+        fontFamily: monospace ? 'monospace' : null,
+        fontSize: 13,
       ),
     );
   }

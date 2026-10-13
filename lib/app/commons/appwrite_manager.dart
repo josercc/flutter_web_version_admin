@@ -143,6 +143,19 @@ class AppwriteManager extends GetxService {
     );
   }
 
+  /// 按 melos_build_id（打包文档 $id）获取对应仓库节点
+  Future<DocumentList> getBranchesByMelosBuildId(String melosBuildId) async {
+    return await _databases.listDocuments(
+      databaseId: '67c566f20023fc5bd074',
+      collectionId: '68463b340010d6142dd1',
+      queries: [
+        Query.equal('melos_build_id', melosBuildId),
+        Query.orderAsc('path'),
+        Query.limit(500),
+      ],
+    );
+  }
+
   /// 创建打包信息
   Future<void> createBuildInfo({
     required String platform,

@@ -9,7 +9,6 @@ class BuildManagementController extends GetxController {
   // 状态管理
   final RxBool isLoading = false.obs;
   final RxList<Document> buildList = <Document>[].obs;
-  final RxList<Document> branchList = <Document>[].obs;
   final RxInt currentPage = 1.obs;
   final RxInt totalPages = 1.obs;
   final RxInt totalCount = 0.obs;
@@ -39,7 +38,6 @@ class BuildManagementController extends GetxController {
     super.onInit();
     loadFilterOptions();
     loadBuildList();
-    loadBranchList();
   }
 
   @override
@@ -132,13 +130,22 @@ class BuildManagementController extends GetxController {
     }
   }
 
-  /// 加载分支信息列表
-  Future<void> loadBranchList() async {
+  /// 按打包文档 ID（melos_build_id）加载对应仓库节点；失败返回 null
+  Future<List<Document>?> loadBranchesForBuild(String melosBuildId) async {
     try {
-      final result = await _appwriteManager.getBranchList();
-      branchList.value = result.documents;
+      final result =
+          await _appwriteManager.getBranchesByMelosBuildId(melosBuildId);
+      return result.documents;
     } catch (e) {
-      // 分支信息加载失败，不影响主要功能
+      Get.snackbar(
+        '错误',
+        '加载仓库节点失败: ${e.toString()}',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: Colors.red.shade100,
+        colorText: Colors.red.shade800,
+        icon: Icon(Icons.error, color: Colors.red.shade600),
+      );
+      return null;
     }
   }
 
@@ -188,7 +195,6 @@ class BuildManagementController extends GetxController {
     currentPage.value = 1;
     await loadFilterOptions();
     await loadBuildList();
-    await loadBranchList();
   }
 
   /// 筛选平台
