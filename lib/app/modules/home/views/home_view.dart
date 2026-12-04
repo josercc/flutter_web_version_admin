@@ -64,6 +64,20 @@ class HomeView extends StatelessWidget {
       route: Routes.DEVICE_DEBUG,
       adminOnly: false,
     ),
+    _MenuItem(
+      title: '安卓隐私检测',
+      subtitle: 'Zealot → vivo 隐私测试',
+      icon: Icons.privacy_tip_outlined,
+      color: Colors.purple,
+      route: Routes.PRIVACY_DETECT,
+    ),
+    _MenuItem(
+      title: '多渠道提审',
+      subtitle: '安卓/iOS 提审 · 审核同步飞书',
+      icon: Icons.storefront_outlined,
+      color: Colors.green,
+      route: Routes.STORE_RELEASE,
+    ),
   ];
 
   @override

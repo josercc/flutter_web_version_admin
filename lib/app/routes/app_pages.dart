@@ -14,6 +14,10 @@ import '../modules/device_debug/bindings/device_debug_binding.dart';
 import '../modules/device_debug/views/device_debug_view.dart';
 import '../modules/allow_user_management/bindings/allow_user_management_binding.dart';
 import '../modules/allow_user_management/views/allow_user_management_view.dart';
+import '../modules/privacy_detect/bindings/privacy_detect_binding.dart';
+import '../modules/privacy_detect/views/privacy_detect_view.dart';
+import '../modules/store_release/bindings/store_release_binding.dart';
+import '../modules/store_release/views/store_release_view.dart';
 import 'admin_middleware.dart';
 
 part 'app_routes.dart';
@@ -63,6 +67,18 @@ class AppPages {
       name: _Paths.DEVICE_DEBUG,
       page: () => const DeviceDebugView(),
       binding: DeviceDebugBinding(),
+    ),
+    GetPage(
+      name: _Paths.PRIVACY_DETECT,
+      page: () => const PrivacyDetectView(),
+      binding: PrivacyDetectBinding(),
+      middlewares: _adminOnly,
+    ),
+    GetPage(
+      name: _Paths.STORE_RELEASE,
+      page: () => const StoreReleaseView(),
+      binding: StoreReleaseBinding(),
+      middlewares: _adminOnly,
     ),
   ];
 }

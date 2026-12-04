@@ -3,6 +3,13 @@ name: Release Desktop
 # Builds installable packages for desktop targets:
 #   macOS   — universal DMG/ZIP (Apple Silicon + Intel)
 #   Windows — x64 ZIP + Inno Setup installer
+#
+# Packages go straight to a GitHub Release (no Actions artifacts),
+# so builds are not blocked by the shared artifact storage quota.
+#
+# Trigger:
+#   • Actions → Release Desktop → Run workflow  (一键打包；可选直接发 Release)
+#   • git tag vX.Y.Z && git push --tags          (自动打包并挂到 GitHub Release)
 
 on:
   workflow_dispatch:
@@ -15,6 +22,16 @@ on:
         description: "Override build number. Empty = pubspec.yaml / run number"
         required: false
         default: ""
+      create_release:
+        description: "Create / update a GitHub Release and attach installers"
+        type: boolean
+        required: false
+        default: true
+      prerelease:
+        description: "Mark Release as prerelease"
+        type: boolean
+        required: false
+        default: false
   push:
     tags:
       - "v*"
@@ -31,6 +48,9 @@ jobs:
     outputs:
       build_name: ${{ steps.ver.outputs.build_name }}
       build_number: ${{ steps.ver.outputs.build_number }}
+      tag_name: ${{ steps.ver.outputs.tag_name }}
+      create_release: ${{ steps.ver.outputs.create_release }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
       - id: ver
@@ -40,8 +60,10 @@ jobs:
           name="${raw%%+*}"
           number="${raw##*+}"
           [[ "$number" == "$raw" ]] && number="1"
-          input_name="${{ github.event.inputs.build_name }}"
-          input_number="${{ github.event.inputs.build_number }}"
+
+          input_name="${{ github.event.inputs.build_name || '' }}"
+          input_number="${{ github.event.inputs.build_number || '' }}"
+
           if [[ -n "$input_name" ]]; then
             name="$input_name"
           fi
@@ -50,14 +72,51 @@ jobs:
           elif [[ "${{ github.event_name }}" == "push" ]]; then
             number="${{ github.run_number }}"
           fi
+
           # Tag v1.2.3 → build_name 1.2.3 when not overridden
           if [[ "${{ github.ref_type }}" == "tag" && -z "$input_name" ]]; then
-            tag="${GITHUB_REF_NAME#v}"
-            name="$tag"
+            name="${GITHUB_REF_NAME#v}"
           fi
-          echo "build_name=$name" >> "$GITHUB_OUTPUT"
-          echo "build_number=$number" >> "$GITHUB_OUTPUT"
-          echo "Resolved version: ${name}+${number}"
+
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            tag_name="$GITHUB_REF_NAME"
+            create_release="true"
+            prerelease="false"
+          else
+            tag_name="v${name}"
+            create_release="${{ github.event.inputs.create_release || 'true' }}"
+            prerelease="${{ github.event.inputs.prerelease || 'false' }}"
+          fi
+
+          {
+            echo "build_name=$name"
+            echo "build_number=$number"
+            echo "tag_name=$tag_name"
+            echo "create_release=$create_release"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved version: ${name}+${number}  tag=${tag_name}  release=${create_release}"
+
+      - name: Ensure draft GitHub Release
+        if: steps.ver.outputs.create_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag_name }}
+          TITLE: flutter_web_version_admin ${{ steps.ver.outputs.build_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --draft=true --title "$TITLE"
+            echo "Reusing existing release $TAG as draft"
+          else
+            gh release create "$TAG" \
+              --draft \
+              --title "$TITLE" \
+              --target "$GITHUB_SHA" \
+              --notes "Building installers…"
+            echo "Created draft release $TAG"
+          fi
 
   macos:
     needs: version
@@ -80,12 +139,17 @@ jobs:
         run: |
           chmod +x scripts/*.sh scripts/lib/*.sh
           ./scripts/package_macos.sh universal
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-universal
-          path: dist/*
-          if-no-files-found: error
+      - name: Upload to GitHub Release
+        if: needs.version.outputs.create_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist/*)
+          [[ ${#files[@]} -gt 0 ]] || { echo "No files in dist/"; exit 1; }
+          gh release upload "$TAG" "${files[@]}" --clobber
 
   windows:
     needs: version
@@ -116,34 +180,67 @@ jobs:
           .\scripts\package_windows.ps1 -Arch x64 `
             -BuildName $env:BUILD_NAME `
             -BuildNumber $env:BUILD_NUMBER
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-x64
-          path: dist/*
-          if-no-files-found: error
+      - name: Upload to GitHub Release
+        if: needs.version.outputs.create_release == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist/*)
+          [[ ${#files[@]} -gt 0 ]] || { echo "No files in dist/"; exit 1; }
+          gh release upload "$TAG" "${files[@]}" --clobber
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: needs.version.outputs.create_release == 'true'
     needs: [version, macos, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-      - name: Flatten packages
-        run: |
-          mkdir -p dist
-          find artifacts -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*setup.exe' \) \
-            -exec cp -v {} dist/ \;
-          ls -lah dist
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: flutter_web_version_admin ${{ needs.version.outputs.build_name }}
-          generate_release_notes: true
-          files: dist/*
+      - name: Download release assets + checksums
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$TAG" -D dist
+          cd dist
+          # Drop previous checksums before regenerating
+          rm -f SHA256SUMS.txt
+          ls -lah
+          sha256sum * > SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
+      - name: Write release notes
+        env:
+          BUILD_NAME: ${{ needs.version.outputs.build_name }}
+        run: |
+          cat > release_notes.md <<EOF
+          ## flutter_web_version_admin ${BUILD_NAME}
+
+          Installers:
+
+          | Platform | Install |
+          |----------|---------|
+          | **macOS** (Universal) | Open \`flutter_web_version_admin-*-macos-universal.dmg\` → drag into Applications |
+          | **Windows** (x64) | Run \`flutter_web_version_admin-*-windows-x64-setup.exe\` |
+
+          Also attached: ZIP archives and \`SHA256SUMS.txt\`.
+          EOF
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag_name }}
+          TITLE: flutter_web_version_admin ${{ needs.version.outputs.build_name }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          args=(--draft=false --title "$TITLE" --notes-file release_notes.md)
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          else
+            args+=(--prerelease=false)
+          fi
+          gh release edit "$TAG" "${args[@]}"
